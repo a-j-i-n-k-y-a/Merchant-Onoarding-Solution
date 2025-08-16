@@ -1,0 +1,239 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  MERCHANT
+  ADMIN
+  VERIFIER
+  APPROVER
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  DOCUMENTS_REQUESTED
+  VERIFICATION_IN_PROGRESS
+  VERIFICATION_COMPLETED
+  APPROVED
+  REJECTED
+  ONBOARDED
+}
+
+enum DocumentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum DocumentType {
+  BUSINESS_LICENSE
+  TAX_CERTIFICATE
+  IDENTITY_DOCUMENT
+  BANK_STATEMENT
+  FINANCIAL_STATEMENT
+  INSURANCE_CERTIFICATE
+  OTHER
+}
+
+enum WorkflowStepType {
+  DOCUMENT_UPLOAD
+  VERIFICATION
+  APPROVAL
+  NOTIFICATION
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  password     String
+  firstName    String
+  lastName     String
+  role          UserRole @default(MERCHANT)
+  isActive     Boolean  @default(true)
+  emailVerified Boolean @default(false)
+  phone        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  merchantProfile    MerchantProfile?
+  applications      Application[]
+  documents        Document[]
+  verifications    Verification[]
+  workflowActions  WorkflowAction[]
+  notifications    Notification[]
+
+  @@map("users")
+}
+
+model MerchantProfile {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  businessName          String
+  businessType          String
+  industry              String
+  businessAddress       String
+  businessCity          String
+  businessState         String
+  businessZipCode       String
+  businessCountry       String
+  businessPhone         String
+  businessWebsite       String?
+  taxId                 String?
+  registrationNumber    String?
+  foundingDate          DateTime?
+  annualRevenue         Float?
+  employeeCount         Int?
+  description           String?
+  isVerified            Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  // Relations
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applications          Application[]
+
+  @@map("merchant_profiles")
+}
+
+model Application {
+  id                    String            @id @default(cuid())
+  merchantId            String
+  status               ApplicationStatus @default(DRAFT)
+  currentStep           Int               @default(1)
+  totalSteps            Int               @default(6)
+  submittedAt           DateTime?
+  completedAt           DateTime?
+  notes                 String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  // Relations
+  merchant              MerchantProfile   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  documents             Document[]
+  workflowSteps         WorkflowStep[]
+  verifications         Verification[]
+
+  @@map("applications")
+}
+
+model Document {
+  id                    String         @id @default(cuid())
+  applicationId         String
+  uploadedBy            String
+  documentType          DocumentType
+  fileName              String
+  originalFileName      String
+  fileSize              Int
+  mimeType              String
+  fileUrl               String
+  status                DocumentStatus  @default(PENDING)
+  verificationNotes     String?
+  verifiedBy            String?
+  verifiedAt            DateTime?
+  expiresAt             DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  // Relations
+  application           Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  uploadedByUser        User           @relation(fields: [uploadedBy], references: [id])
+  verifiedByUser        User?          @relation("DocumentVerification", fields: [verifiedBy], references: [id])
+  verifications         Verification[]
+
+  @@map("documents")
+}
+
+model Verification {
+  id                    String   @id @default(cuid())
+  applicationId         String
+  documentId            String?
+  verifierId            String
+  verificationType      String
+  status                String
+  notes                 String?
+  completedAt           DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  // Relations
+  application           Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  document              Document?   @relation(fields: [documentId], references: [id])
+  verifier              User        @relation(fields: [verifierId], references: [id])
+
+  @@map("verifications")
+}
+
+model WorkflowStep {
+  id                    String            @id @default(cuid())
+  applicationId         String
+  stepNumber            Int
+  stepType              WorkflowStepType
+  title                 String
+  description           String?
+  isCompleted           Boolean           @default(false)
+  isRequired            Boolean           @default(true)
+  completedAt           DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  // Relations
+  application           Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actions               WorkflowAction[]
+
+  @@map("workflow_steps")
+}
+
+model WorkflowAction {
+  id                    String   @id @default(cuid())
+  workflowStepId        String
+  userId                String
+  action                String
+  details               String?
+  createdAt             DateTime @default(now())
+
+  // Relations
+  workflowStep          WorkflowStep @relation(fields: [workflowStepId], references: [id], onDelete: Cascade)
+  user                  User         @relation(fields: [userId], references: [id])
+
+  @@map("workflow_actions")
+}
+
+model Notification {
+  id                    String   @id @default(cuid())
+  userId                String
+  title                 String
+  message               String
+  type                  String
+  isRead                Boolean  @default(false)
+  readAt                DateTime?
+  createdAt             DateTime @default(now())
+
+  // Relations
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model SystemConfig {
+  id                    String   @id @default(cuid())
+  key                   String   @unique
+  value                 String
+  description           String?
+  isActive              Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@map("system_configs")
+}
